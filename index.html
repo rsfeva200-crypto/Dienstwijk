@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dienstwijk">
+<meta name="theme-color" content="#0d1626">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<title>Dienstwijk</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: één scherm met canvas als wereld, status en meldkamer-banner bovenaan, joystick links en actieknop rechts onderaan. Gesprekken schuiven als paneel van onderen in beeld. */
+:root{
+  --ground:#0d1626;
+  --panel:#15233b;
+  --line:#26385a;
+  --ink:#eaf0fa;
+  --muted:#93a3bf;
+  --signal:#ffb21e;
+  --good:#47c28b;
+  --bad:#ef6a5b;
+  --blue:#5b8dff;
+  --display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --body:'Barlow',system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{box-sizing:border-box;margin:0;overflow:hidden;background:var(--ground);color:var(--ink);font:16px/1.45 var(--body);padding-block:8px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:var(--display);text-transform:uppercase;letter-spacing:.04em;margin:0;text-wrap:balance}
+h1{font-size:3.2rem;line-height:.95}
+h2{font-size:1.5rem;line-height:1.05}
+p{margin:0}
+.muted{color:var(--muted)}
+.tag{font:600 .8rem/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--signal)}
+#game{position:relative;height:100%;max-width:560px;margin:0 auto;border-radius:8px;overflow:hidden;background:#0b1220;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{position:absolute;left:0;right:0;top:0;padding:10px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:rgba(21,35,59,.9);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.stat span{display:flex;justify-content:space-between;font:600 .72rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.stat b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.track{height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+.fill{height:100%;background:var(--blue);transition:width .5s}
+.fill.low{background:var(--bad)}
+#banner{background:rgba(13,22,38,.9);border:1px solid var(--line);border-left:3px solid var(--signal);border-radius:6px;padding:7px 10px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
+#banner b{font-weight:600}
+#joy{position:absolute;left:14px;bottom:14px;width:124px;height:124px;border-radius:50%;background:rgba(21,35,59,.55);border:2px solid var(--line);touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(91,141,255,.85);border:2px solid var(--ink);pointer-events:none}
+#act{position:absolute;right:16px;bottom:30px;width:92px;height:92px;border-radius:50%;background:rgba(21,35,59,.7);color:var(--muted);border:2px solid var(--line);font:700 1.2rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:0;cursor:pointer}
+#act.ready{background:var(--signal);color:#1a1200;border-color:var(--signal);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+#sw{position:absolute;right:16px;bottom:134px;display:flex;flex-direction:column;gap:10px}
+#sw button{width:58px;height:58px;border-radius:50%;padding:0;text-align:center;font:700 .74rem/1.1 var(--display);letter-spacing:.06em;text-transform:uppercase;background:rgba(21,35,59,.8);color:var(--muted);min-height:0}
+#sw .b.on{background:#2f6bff;color:#fff;border-color:#9bb8ff}
+#sw .o.on{background:#ff9a1f;color:#1a1200;border-color:#ffd08a}
+#sw .s.on{background:#e6edf9;color:#0d1626;border-color:#fff}
+#wheel{position:absolute;left:10px;bottom:12px;width:146px;height:146px;touch-action:none;cursor:grab}
+#wheel svg{width:100%;height:100%;display:block;pointer-events:none}
+#pedals{position:absolute;right:12px;bottom:12px;display:flex;gap:10px;align-items:flex-end}
+#pedals button{width:62px;padding:0;text-align:center;font:700 .85rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--ink);background:rgba(21,35,59,.88);border:2px solid var(--line);border-radius:10px;touch-action:none;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+#pedals button i{display:block;width:34px;height:14px;border-radius:3px;background:repeating-linear-gradient(0deg,currentColor 0 2px,transparent 2px 5px);opacity:.45}
+#brake{height:80px}
+#gas{height:108px}
+#gas.down{background:#2a6a4c;border-color:var(--good)}
+#brake.down{background:#7a2a24;border-color:var(--bad)}
+#speed{position:absolute;left:12px;bottom:164px;font:700 1.5rem/1 var(--display);color:var(--ink);background:rgba(13,22,38,.85);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-variant-numeric:tabular-nums}
+#speed small{font-size:.7rem;color:var(--muted);margin-left:3px;letter-spacing:.08em}
+.driving #sw{flex-direction:row;bottom:130px;right:12px}
+.driving #act{width:66px;height:66px;font-size:.78rem;letter-spacing:.04em;right:auto;left:90px;bottom:166px}
+#panel{position:absolute;left:0;right:0;bottom:0;max-height:80%;overflow-y:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:12px 12px 0 0;padding:16px;display:flex;flex-direction:column;gap:14px;touch-action:pan-y}
+.radio{border-left:3px solid var(--signal);padding:4px 0 4px 14px}
+.radio .tag{display:block;margin-bottom:4px}
+.choices{display:flex;flex-direction:column;gap:10px}
+button{font:500 1rem/1.35 var(--body);color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:6px;padding:13px;text-align:left;cursor:pointer;min-height:48px}
+button:hover{border-color:var(--blue)}
+button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+button.primary{background:var(--signal);color:#1a1200;border-color:var(--signal);font-weight:600;text-align:center}
+.deltas{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font:600 .85rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;padding:6px 8px;border-radius:4px;border:1px solid var(--line)}
+.chip.up{color:var(--good);border-color:var(--good)}
+.chip.down{color:var(--bad);border-color:var(--bad)}
+.big{font:700 3.6rem/1 var(--display);color:var(--signal)}
+ul.log{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:.92rem;color:var(--muted)}
+.card{background:var(--ground);border:1px solid var(--line);border-radius:6px;padding:12px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}#act.ready{animation:none}}
+
+html,body{height:100%;overscroll-behavior:none}
+body{padding-top:max(8px,env(safe-area-inset-top,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));-webkit-touch-callout:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+
+<div id="game">
+  <canvas id="cv"></canvas>
+  <div id="hud" hidden>
+    <div class="stats" id="stats"></div>
+    <div id="banner"></div>
+  </div>
+  <div id="joy" hidden><div id="knob"></div></div>
+  <button id="act" hidden>Actie</button>
+  <div id="sw" hidden>
+    <button class="b" id="bBlue">Blauw</button>
+    <button class="o" id="bAmber">Oranje</button>
+    <button class="s" id="bSiren">Sirene</button>
+  </div>
+  <div id="wheel" hidden aria-label="Stuur"><svg viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="42" fill="none" stroke="#151a26" stroke-width="12"/>
+    <circle cx="50" cy="50" r="42" fill="none" stroke="#2c3549" stroke-width="2"/>
+    <path d="M10 50 H38 M62 50 H90 M50 62 V92" stroke="#1c2232" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="50" cy="50" r="15" fill="#1c2232" stroke="#3a4560" stroke-width="2"/>
+    <circle cx="50" cy="50" r="6" fill="#5b8dff"/>
+    <rect x="46" y="3" width="8" height="10" rx="2" fill="#ffb21e"/>
+  </svg></div>
+  <div id="speed" hidden>0<small>KM/U</small></div>
+  <div id="pedals" hidden>
+    <button id="brake"><i></i>Rem</button>
+    <button id="gas"><i></i>Gas</button>
+  </div>
+  <div id="panel" hidden></div>
+</div>
+
+<script>
+/* ---------- Meldingen ---------- */
+// Stap: [tekst, [ [keuze, uitkomst, vertrouwen, procedure, rust, volgende] ]], volgende -1 = einde melding
+const MELDINGEN = [
+  { titel:"Muziek na middernacht", plaats:"Meidoornlaan 14", tijd:"23:40", loc:"meidoorn",
+    melding:"Meldkamer aan eenheid 4-12. Geluidsoverlast aan de Meidoornlaan. Melder zegt dat de buren al drie uur feest vieren.",
+    stappen:[
+      ["Je belt aan. Een man in joggingbroek opent de deur. Achter hem dreunt de muziek. “Het is zaterdag, mag dat niet dan?”",[
+        ["Vraag rustig of de muziek zachter kan en leg uit waarom je er staat.","Hij zet de muziek zachter. Hij voelt zich gehoord.",8,5,0,1],
+        ["Dreig meteen met een bekeuring.","De muziek gaat zachter, maar de sfeer is verpest.",-6,4,-4,1],
+        ["Zeg dat het geen politiezaak is en loop door.","Een kwartier later belt de melder opnieuw 112.",-10,-10,0,1]]],
+      ["De melder staat op het trottoir. “Dit gaat al maanden zo!”",[
+        ["Noteer de overlast, adviseer buurtbemiddeling en geef je kaartje.","Hij knikt. Er is nu een vervolg dat past bij het probleem.",8,8,2,-1],
+        ["Zeg dat hij het zelf maar civiel moet oplossen.","Hij loopt kwaad naar binnen.",-8,-4,-2,-1],
+        ["Beloof dat het nooit meer gebeurt.","Dat kun je niet waarmaken. Hij zal je daaraan herinneren.",-4,-6,0,-1]]]
+    ]},
+  { titel:"Winkeldiefstal", plaats:"Supermarkt, parkeerplaats", tijd:"00:25", loc:"winkel",
+    melding:"Filiaalmanager heeft een jongen aangehouden die energiedrank en snoep in zijn jas stopte. Hij blijft staan tot jullie er zijn.",
+    stappen:[
+      ["Het is een jongen van vijftien. Hij kijkt naar de grond. De manager wil “gewoon aangifte, dit gebeurt elke week”.",[
+        ["Praat eerst met de jongen en vraag naar zijn naam en ouders.","Hij vertelt dat hij honger had en het niet durfde te zeggen.",8,6,-2,1],
+        ["Bel direct zijn ouders en laat de manager zijn gang gaan.","De manager is tevreden, maar jij hebt nog niets gehoord van de jongen.",-2,-4,0,1],
+        ["Neem hem mee naar het bureau voor een verhoor.","Voor zo’n kleine zaak is dat te zwaar.",-10,-8,-6,1]]],
+      ["De jongen heeft nog niet eerder iets gedaan. De manager vraagt wat je gaat doen.",[
+        ["Stel een Halt-afdoening voor en leg dat aan manager en ouders uit.","Een passende reactie voor een eerste keer bij een minderjarige.",6,12,2,-1],
+        ["Maak een proces-verbaal op en laat de rest aan de officier.","Formeel correct, maar zwaarder dan nodig.",-2,4,-2,-1],
+        ["Laat hem gaan met een standje.","De manager is boos. Er is niets vastgelegd.",-6,-10,2,-1]]]
+    ]},
+  { titel:"Aanrijding", plaats:"Kruispunt Havenstraat", tijd:"01:15", loc:"haven",
+    melding:"Aanrijding tussen auto en fietser. Fietser ligt op straat en reageert. Ambulance is onderweg. Zet zo nodig de weg af met je oranje licht.",
+    stappen:[
+      ["Je arriveert als eerste. De fietser praat, maar heeft pijn aan haar been. De bestuurder staat er wit bij.",[
+        ["Zet het verkeer af en blijf bij de fietser tot de ambulance er is.","Je houdt het rustig. De ambulance neemt het over.",6,10,0,1],
+        ["Begin meteen met het opnemen van gegevens.","Ze moet wachten op hulp. Collega’s fronsen.",-8,-8,-2,1],
+        ["Praat eerst met de bestuurder en laat de fietser aan omstanders over.","Dat is niet de volgorde die je geleerd hebt.",-10,-10,-4,1]]],
+      ["De ambulance is er. De bestuurder ruikt een beetje naar alcohol.",[
+        ["Vraag hem rustig mee te werken aan een ademtest.","Hij werkt mee. De uitslag ligt onder de grens.",4,10,0,-1],
+        ["Beschuldig hem direct van rijden onder invloed.","Hij raakt in paniek en werkt niet meer mee.",-8,-6,-4,-1],
+        ["Laat het zitten, het is een ongeluk.","Een ademtest hoort erbij. Een collega maakt later een opmerking.",0,-10,2,-1]]]
+    ]},
+  { titel:"Verward persoon", plaats:"Station Noord", tijd:"02:05", loc:"station",
+    melding:"E33-melding. Man praat tegen zichzelf en loopt langs de perronrand. Reizigers staan op afstand.",
+    stappen:[
+      ["Je loopt langzaam naar hem toe. Hij kijkt op. “Jullie zijn hier niet voor mij.”",[
+        ["Blijf op afstand staan, stel jezelf voor en vraag of hij wil praten.","Hij blijft staan. Zijn schouders komen omlaag.",10,6,-4,1],
+        ["Pak hem vast en trek hem van de rand.","Hij schrikt en rukt zich los. Het blijft gelukkig bij gedoe.",-14,-10,-8,1],
+        ["Roep dat hij onmiddellijk moet stoppen.","Hij raakt in paniek en loopt een stukje verder.",-6,-4,-6,1]]],
+      ["Hij vertelt dat hij zijn medicatie niet meer neemt en nergens heen kan.",[
+        ["Schakel de crisisdienst van de GGZ in en wacht met hem tot ze er zijn.","Hij krijgt hulp in plaats van een nacht in de cel.",10,12,-2,-1],
+        ["Breng hem naar het bureau.","Daar heeft hij niets aan.",-6,-4,-4,-1],
+        ["Zeg dat hij moet doorlopen.","Je lost het probleem alleen even op.",-8,-12,0,-1]]]
+    ]},
+  { titel:"Ruzie in een woning", plaats:"Willemstraat 8", tijd:"03:10", loc:"willem",
+    melding:"Buren horen schreeuwen en iets breken. Melder maakt zich zorgen om een vrouw en twee kinderen.",
+    stappen:[
+      ["Een collega is nog vijf minuten weg. Door de deur hoor je een man schreeuwen.",[
+        ["Wacht op je collega en houd het gesprek via de deur rustig.","Je blijft veilig en je collega komt binnen een paar minuten.",4,10,-2,1],
+        ["Ga alleen naar binnen, dat scheelt tijd.","Het loopt goed af, maar het had anders gekund.",0,-6,-8,1],
+        ["Bel nog eens aan en vraag luid om open te doen.","Het blijft stil. Dat verhoogt de spanning.",-4,-4,-4,1]]],
+      ["Binnen zit een vrouw te huilen. De kinderen zijn wakker. De man zegt dat het “niets bijzonders” is.",[
+        ["Spreek partijen apart, zorg voor de kinderen en meld bij Veilig Thuis.","Je pakt het stap voor stap en de vrouw durft te praten.",10,14,-4,-1],
+        ["Laat ze het zelf uitpraten.","Je loopt weg. Je hebt niets vastgelegd.",-10,-14,2,-1],
+        ["Neem de man direct mee zonder iets uit te leggen.","Dat voelt voor de kinderen als nog een schok.",-4,2,-4,-1]]]
+    ]},
+  { titel:"Vermist kind", plaats:"Speeltuin Rozenpark", tijd:"04:30", loc:"rozen",
+    melding:"Een vader meldt dat zijn dochter van zes uit bed is geglipt en niet in het huis is. De deur stond open.",
+    stappen:[
+      ["De vader is aan het einde van zijn latijn. Het is ijskoud.",[
+        ["Noteer kort wat ze aanhad, laat de meldkamer alle eenheden informeren en zoek met hem naar plekken waar ze gewoonlijk speelt.","Je hebt snel een zoekgebied en collega’s lopen mee.",8,12,-4,1],
+        ["Stuur de vader terug naar huis en doe het zelf.","Hij wil dat niet. Hij voelt zich buitengesloten.",-8,-4,-2,1],
+        ["Wacht tot het licht is.","Dat is veel te lang.",-14,-14,-4,1]]],
+      ["Je hoort een zacht geluid uit de glijbaan. Een klein meisje zit daar met een knuffel.",[
+        ["Ga door je knieën, spreek zachtjes en vraag of ze met je meewil.","Ze pakt je hand. Ze is koud maar heel.",12,8,4,-1],
+        ["Til haar op zonder iets te zeggen.","Ze begint te huilen.",-6,-2,-4,-1],
+        ["Roep de vader zodat hij haar komt halen.","Dat kost tijd. Ze wordt banger.",-2,-4,-2,-1]]]
+    ]}
+];
+
+/* ---------- Wereld: stratenplan van Nieuwerdam ---------- */
+const X=[100,520,940,1360], Y=[100,520,940,1360], WW=1460, HH=1460;
+const RW=48, LANE=24, SWK=28, SWC=RW+SWK/2, BI=RW+SWK, nX=X.length, nY=Y.length;
+const PXM=0.1; // meter per pixel: een auto van 48 px is 4,8 m
+const KIND={'0,0':['huizen','Meidoornlaan'],'1,0':['winkel','Supermarkt'],'2,0':['huizen','Willemstraat'],
+  '0,1':['bureau','Bureau Noord'],'1,1':['park','Rozenpark'],'2,1':['kantoor','Havenstraat'],
+  '0,2':['station','Station Noord'],'1,2':['park','Stadspark'],'2,2':['water','Haven']};
+const blocks=[];
+for(let by=0;by<nY-1;by++) for(let bx=0;bx<nX-1;bx++){
+  const [kind,name]=KIND[bx+','+by];
+  blocks.push({bx,by,kind,name,x0:X[bx]+BI,y0:Y[by]+BI,x1:X[bx+1]-BI,y1:Y[by+1]-BI});
+}
+const blk=(bx,by)=>blocks[by*(nX-1)+bx];
+const rects=[], circles=[], trees=[], parked=[];
+function hsh(x,y){let n=Math.imul(x|0,374761393)+Math.imul(y|0,668265263);n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295}
+const PARK_COLS=['#c9ced8','#3a5a8c','#8a1f2a','#2b2f3a','#d8d4c8','#5c6b4a'];
+for(const b of blocks){
+  const cx=(b.x0+b.x1)/2, cy=(b.y0+b.y1)/2;
+  if(b.kind==='huizen'||b.kind==='kantoor'||b.kind==='station') rects.push([b.x0,b.y0,b.x1,b.y1]);
+  if(b.kind==='winkel'||b.kind==='bureau'){
+    b.split=b.y0+(b.kind==='winkel'?150:130); rects.push([b.x0,b.y0,b.x1,b.split]);
+    const n=b.kind==='winkel'?[0,1,3,5]:[0,1];
+    for(const i of n){
+      const px=b.x0+26+i*40, py=b.split+32;
+      parked.push({x:px,y:py,ang:-Math.PI/2,c:PARK_COLS[(i+b.bx)%PARK_COLS.length],police:b.kind==='bureau',v:i%3});
+      rects.push([px-11,py-24,px+11,py+24]);
+    }
+  }
+  if(b.kind==='water') rects.push([b.x0+12,b.y0+12,b.x1-12,b.y1-12]);
+  if(b.kind==='park'){
+    for(let i=0;i<14;i++){
+      const a=i/14*Math.PI*2+hsh(b.bx,i)*.3, r=96+hsh(i,b.by)*16;
+      const t=[cx+Math.cos(a)*r, cy+Math.sin(a)*r, 11+hsh(i,i+b.bx)*5];
+      trees.push(t); circles.push([t[0],t[1],t[2]*0.7]);
+    }
+    if(b.name==='Stadspark'){ b.pond=[cx+20,cy-10,42]; circles.push(b.pond) }
+  }
+}
+const LOCS={
+  meidoorn:[(blk(0,0).x0+blk(0,0).x1)/2, Y[1]-SWC],
+  winkel:[(blk(1,0).x0+blk(1,0).x1)/2+60, (blk(1,0).split+blk(1,0).y1)/2+20],
+  haven:[X[2]-SWC, Y[1]+SWC],
+  station:[X[1]-SWC, (blk(0,2).y0+blk(0,2).y1)/2],
+  willem:[(blk(2,0).x0+blk(2,0).x1)/2, Y[1]-SWC],
+  rozen:[(blk(1,1).x0+blk(1,1).x1)/2, (blk(1,1).y0+blk(1,1).y1)/2]
+};
+function solidAt(x,y){
+  if(x<4||y<4||x>WW-4||y>HH-4) return true;
+  for(const r of rects) if(x>r[0]&&x<r[2]&&y>r[1]&&y<r[3]) return true;
+  for(const c of circles){const dx=x-c[0],dy=y-c[1]; if(dx*dx+dy*dy<c[2]*c[2]) return true}
+  return false;
+}
+const blocked=(x,y,r)=>solidAt(x-r,y-r)||solidAt(x+r,y-r)||solidAt(x-r,y+r)||solidAt(x+r,y+r);
+function onRoad(x,y){
+  for(const yy of Y) if(Math.abs(y-yy)<RW&&x>X[0]-RW&&x<X[nX-1]+RW) return true;
+  for(const xx of X) if(Math.abs(x-xx)<RW&&y>Y[0]-RW&&y<Y[nY-1]+RW) return true;
+  return false;
+}
+function rrp(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function mlabel(m,t,x,y,size=13,col='rgba(215,226,250,.85)'){m.font=`700 ${size}px 'Barlow Condensed','Arial Narrow',sans-serif`;m.textAlign='center';m.textBaseline='middle';m.fillStyle=col;m.fillText(t.toUpperCase(),x,y)}
+
+/* ---------- Statische kaart, één keer getekend ---------- */
+const MS=2, mapC=document.createElement('canvas'); mapC.width=WW*MS; mapC.height=HH*MS;
+function buildMap(){
+  const m=mapC.getContext('2d'); m.setTransform(MS,0,0,MS,0,0);
+  m.fillStyle='#14281c'; m.fillRect(0,0,WW,HH);
+  m.fillStyle='#434d68'; m.fillRect(24,24,WW-48,HH-48);           // stoep
+  m.strokeStyle='rgba(22,28,42,.4)'; m.lineWidth=1; m.beginPath();  // stoeptegels
+  for(let v=24;v<=WW-24;v+=14){m.moveTo(v,24);m.lineTo(v,HH-24);m.moveTo(24,v);m.lineTo(WW-24,v)}
+  m.stroke();
+  m.fillStyle='#1d2433';                                          // asfalt
+  for(const y of Y) m.fillRect(X[0]-RW,y-RW,X[nX-1]-X[0]+2*RW,2*RW);
+  for(const x of X) m.fillRect(x-RW,Y[0]-RW,2*RW,Y[nY-1]-Y[0]+2*RW);
+  m.strokeStyle='#7a85a2'; m.lineWidth=3;                          // stoeprand
+  rrp(m,X[0]-RW,Y[0]-RW,X[nX-1]-X[0]+2*RW,Y[nY-1]-Y[0]+2*RW,12); m.stroke();
+  for(const b of blocks){ rrp(m,X[b.bx]+RW,Y[b.by]+RW,X[b.bx+1]-X[b.bx]-2*RW,Y[b.by+1]-Y[b.by]-2*RW,12); m.stroke() }
+  m.fillStyle='rgba(225,230,240,.6)';                              // middenstreep
+  for(let j=0;j<nY;j++) for(let i=0;i<nX-1;i++) for(let x=X[i]+96;x<X[i+1]-96;x+=26) m.fillRect(x,Y[j]-1,14,2);
+  for(let i=0;i<nX;i++) for(let j=0;j<nY-1;j++) for(let y=Y[j]+96;y<Y[j+1]-96;y+=26) m.fillRect(X[i]-1,y,2,14);
+  m.fillStyle='rgba(238,241,247,.88)';                             // stopstrepen en zebrapaden
+  for(let i=0;i<nX;i++) for(let j=0;j<nY;j++){
+    const x=X[i], y=Y[j];
+    if(i>0) m.fillRect(x-84,y,3,RW);
+    if(i<nX-1) m.fillRect(x+81,y-RW,3,RW);
+    if(j>0) m.fillRect(x-RW,y-84,RW,3);
+    if(j<nY-1) m.fillRect(x,y+81,RW,3);
+    for(const sx of [-1,1]) if((sx<0&&i>0)||(sx>0&&i<nX-1)) for(let yy=y-RW+4;yy<y+RW-4;yy+=10) m.fillRect(x+sx*SWC-12,yy,24,5);
+    for(const sy of [-1,1]) if((sy<0&&j>0)||(sy>0&&j<nY-1)) for(let xx=x-RW+4;xx<x+RW-4;xx+=10) m.fillRect(xx,y+sy*SWC-12,5,24);
+  }
+  for(const b of blocks) drawBlock(m,b);
+  for(const t of trees){ m.fillStyle='#0f2a1b'; m.beginPath(); m.arc(t[0],t[1],t[2],0,6.3); m.fill(); m.fillStyle='#1d5539'; m.beginPath(); m.arc(t[0]-3,t[1]-3,t[2]*.62,0,6.3); m.fill() }
+  for(const p of parked){ if(p.police) drawTouran(m,p.x,p.y,p.ang,{},0); else drawCivil(m,{x:p.x,y:p.y,ang:p.ang,c:p.c,v:p.v,brake:false}) }
+  // straatverlichting
+  const lamps=[];
+  for(let i=0;i<nX;i++) for(let j=0;j<nY;j++) for(const sx of [-1,1]) for(const sy of [-1,1]) lamps.push([X[i]+sx*(RW+7),Y[j]+sy*(RW+7)]);
+  for(let j=0;j<nY;j++) for(let i=0;i<nX-1;i++){const mx=(X[i]+X[i+1])/2; lamps.push([mx,Y[j]-RW-7],[mx,Y[j]+RW+7])}
+  for(let i=0;i<nX;i++) for(let j=0;j<nY-1;j++){const my=(Y[j]+Y[j+1])/2; lamps.push([X[i]-RW-7,my],[X[i]+RW+7,my])}
+  m.globalCompositeOperation='lighter';
+  for(const [x,y] of lamps){const g=m.createRadialGradient(x,y,1,x,y,72);g.addColorStop(0,'rgba(255,196,120,.2)');g.addColorStop(1,'rgba(255,196,120,0)');m.fillStyle=g;m.fillRect(x-72,y-72,144,144)}
+  m.globalCompositeOperation='source-over';
+  m.fillStyle='#9aa3b8'; for(const [x,y] of lamps){m.beginPath();m.arc(x,y,2,0,6.3);m.fill()}
+}
+function drawBlock(m,b){
+  const w=b.x1-b.x0, h=b.y1-b.y0, cx=(b.x0+b.x1)/2, cy=(b.y0+b.y1)/2;
+  const lit=(x,y,s=5)=>{m.fillStyle=hsh(x,y)>.55?'rgba(255,212,128,.8)':'rgba(10,16,28,.75)';m.fillRect(x-s/2,y-s/2,s,s)};
+  if(b.kind==='huizen'){
+    m.fillStyle='#1f3a28'; m.fillRect(b.x0,b.y0,w,h);
+    const D=60, ROOF=['#4b2f2c','#43302f','#523627','#3e2c30'];
+    const house=(x,y,hw,hh,vert)=>{
+      m.fillStyle=ROOF[Math.floor(hsh(x,y)*4)]; m.fillRect(x,y,hw,hh);
+      m.fillStyle='rgba(0,0,0,.28)'; vert?m.fillRect(x,y,hw/2,hh):m.fillRect(x,y,hw,hh/2);
+      m.strokeStyle='rgba(0,0,0,.5)'; m.lineWidth=1; m.strokeRect(x+.5,y+.5,hw-1,hh-1);
+      lit(x+hw*.7,y+hh*.7,5);
+    };
+    const n=8, hw=w/n; for(let i=0;i<n;i++){house(b.x0+i*hw,b.y0,hw,D,false);house(b.x0+i*hw,b.y1-D,hw,D,false)}
+    const k=4, hv=(h-2*D)/k; for(let i=0;i<k;i++){house(b.x0,b.y0+D+i*hv,D,hv,true);house(b.x1-D,b.y0+D+i*hv,D,hv,true)}
+    m.strokeStyle='rgba(140,160,120,.35)'; m.lineWidth=1;
+    for(let i=1;i<n;i++){const x=b.x0+i*hw;m.beginPath();m.moveTo(x,b.y0+D);m.lineTo(x,b.y0+D+28);m.moveTo(x,b.y1-D);m.lineTo(x,b.y1-D-28);m.stroke()}
+    mlabel(m,b.name,cx,cy,14);
+  }
+  if(b.kind==='kantoor'){
+    m.fillStyle='#151c2a'; m.fillRect(b.x0,b.y0,w,h);
+    const g=14, bw=(w-g)/2, bh=(h-g)/2, C=['#2a3248','#262f45','#2e3550','#283048'];
+    for(let i=0;i<2;i++) for(let j=0;j<2;j++){
+      const x=b.x0+i*(bw+g), y=b.y0+j*(bh+g);
+      m.fillStyle=C[i+2*j]; m.fillRect(x,y,bw,bh);
+      m.strokeStyle='rgba(150,170,210,.25)'; m.lineWidth=1; m.strokeRect(x+5,y+5,bw-10,bh-10);
+      m.fillStyle='#3a4359'; m.fillRect(x+16,y+16,22,14); m.fillRect(x+bw-40,y+bh-34,24,18);
+      for(let yy=y+46;yy<y+bh-20;yy+=18) for(let xx=x+20;xx<x+bw-20;xx+=18) lit(xx,yy,4);
+    }
+    mlabel(m,b.name,cx,cy,14);
+  }
+  if(b.kind==='station'){
+    m.fillStyle='#1b2232'; m.fillRect(b.x0,b.y0,w,h);
+    for(const ty of [b.y0+34,b.y1-34]){
+      m.fillStyle='#3b3328'; for(let x=b.x0;x<b.x1;x+=8) m.fillRect(x,ty-9,4,18);
+      m.fillStyle='#8a90a0'; m.fillRect(b.x0,ty-6,w,2); m.fillRect(b.x0,ty+4,w,2);
+    }
+    m.fillStyle='#4a5168'; m.fillRect(b.x0,b.y0+56,w,h-112);
+    m.fillStyle='#2f394f'; m.fillRect(b.x0+20,b.y0+72,w-40,h-144);
+    m.fillStyle='rgba(140,180,230,.22)'; for(let x=b.x0+30;x<b.x1-30;x+=16) m.fillRect(x,b.y0+76,8,h-152);
+    mlabel(m,b.name,cx,cy,16);
+  }
+  if(b.kind==='winkel'||b.kind==='bureau'){
+    const pol=b.kind==='bureau';
+    m.fillStyle=pol?'#25304a':'#2c3346'; m.fillRect(b.x0,b.y0,w,b.split-b.y0);
+    m.fillStyle='#3a4359'; m.fillRect(b.x0+20,b.y0+20,30,20); m.fillRect(b.x0+70,b.y0+24,22,16); m.fillRect(b.x1-60,b.y0+30,36,24);
+    if(pol){ m.fillStyle='#1f4fd8'; m.fillRect(b.x0,b.split-8,w,8); mlabel(m,'Politie',cx,b.y0+70,22,'#dfe8ff'); mlabel(m,b.name,cx,b.y0+96,12) }
+    else mlabel(m,b.name,cx,(b.y0+b.split)/2,18);
+    m.fillStyle='#262d3d'; m.fillRect(b.x0,b.split,w,b.y1-b.split);
+    m.fillStyle='rgba(225,230,240,.55)'; for(let x=b.x0+6;x<=b.x0+6+40*6;x+=40) m.fillRect(x,b.split+6,2,54);
+  }
+  if(b.kind==='park'){
+    m.fillStyle='#1c3f2c'; m.fillRect(b.x0,b.y0,w,h);
+    m.strokeStyle='#5b5541'; m.lineWidth=10; m.lineCap='round';
+    if(b.name==='Rozenpark'){
+      m.beginPath(); m.arc(cx,cy,70,0,6.3); m.stroke();
+      m.beginPath(); m.moveTo(cx,b.y0); m.lineTo(cx,b.y1); m.moveTo(b.x0,cy); m.lineTo(b.x1,cy); m.stroke();
+      m.fillStyle='#8a7a52'; rrp(m,cx-38,cy-38,76,76,10); m.fill();
+      m.fillStyle='#c94b3b'; m.fillRect(cx-24,cy-20,10,30); m.fillStyle='#d7d0c0'; m.fillRect(cx-22,cy+10,6,14);
+      m.strokeStyle='#9aa3b8'; m.lineWidth=2; m.strokeRect(cx+6,cy-24,22,8); m.fillStyle='#e0b84a'; m.fillRect(cx+9,cy-14,5,4); m.fillRect(cx+20,cy-14,5,4);
+    } else {
+      m.beginPath(); m.moveTo(b.x0,b.y0); m.lineTo(b.x1,b.y1); m.moveTo(b.x1,b.y0); m.lineTo(b.x0,b.y1); m.stroke();
+      const [px,py,pr]=b.pond; m.fillStyle='#123a5c'; m.beginPath(); m.ellipse(px,py,pr+6,pr,0,0,6.3); m.fill();
+      m.fillStyle='rgba(150,190,240,.25)'; m.fillRect(px-20,py-8,22,2); m.fillRect(px-4,py+10,18,2);
+    }
+    m.lineCap='butt';
+    mlabel(m,b.name,cx,b.y0+16,14);
+  }
+  if(b.kind==='water'){
+    m.fillStyle='#4a4f5c'; m.fillRect(b.x0,b.y0,w,h);
+    m.fillStyle='#10304f'; m.fillRect(b.x0+12,b.y0+12,w-24,h-24);
+    m.fillStyle='rgba(140,190,255,.18)'; for(let i=0;i<40;i++) m.fillRect(b.x0+20+hsh(i,1)*(w-60),b.y0+20+hsh(1,i)*(h-40),16,2);
+    for(const [bx,by,a] of [[b.x0+60,b.y0+60,0],[b.x0+60,b.y0+110,0],[b.x1-80,b.y1-70,1.2]]){
+      m.save(); m.translate(bx,by); m.rotate(a); m.fillStyle='#d9dde6'; m.beginPath(); m.moveTo(26,0); m.lineTo(12,-9); m.lineTo(-22,-9); m.lineTo(-22,9); m.lineTo(12,9); m.closePath(); m.fill();
+      m.fillStyle='#3a4a6a'; m.fillRect(-12,-5,14,10); m.restore();
+    }
+    mlabel(m,b.name,(b.x0+b.x1)/2,(b.y0+b.y1)/2,16);
+  }
+}
+
+/* ---------- Verkeerslichten ---------- */
+const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];            // oost, zuid, west, noord
+const axisArr=d=>d%2===0?X:Y, perpArr=d=>d%2===0?Y:X;
+const rightOf=d=>[-DIRS[d][1],DIRS[d][0]];
+const laneC=(d,ri)=>{const r=rightOf(d);return perpArr(d)[ri]+LANE*(d%2===0?r[1]:r[0])};
+const LOFF=[]; for(let i=0;i<nX;i++){LOFF[i]=[];for(let j=0;j<nY;j++)LOFF[i][j]=(i*5+j*9)%16}
+let clock=0;
+const phase=(i,j)=>(clock+LOFF[i][j])%16;
+function lightFor(i,j,horiz){const t=phase(i,j); if(horiz) return t<6.5?'g':t<8?'y':'r'; return t>=8&&t<14.5?'g':t>=14.5?'y':'r'}
+
+/* ---------- Verkeer: rijdt rechts, stopt voor rood, zebra's, voorgangers ---------- */
+const CAR_COLS=['#c9ced8','#2b2f3a','#8a1f2a','#3a5a8c','#d8d4c8','#5c6b4a','#9aa3b0','#6b3f2a','#e0b84a','#1f3f5a'];
+const traffic=[];
+function spawnCar(){
+  for(let tries=0;tries<80;tries++){
+    const d=Math.floor(Math.random()*4), ri=Math.floor(Math.random()*(d%2===0?nY:nX));
+    const A=axisArr(d), seg=Math.floor(Math.random()*(A.length-1));
+    const pos=A[seg]+110+Math.random()*(A[seg+1]-A[seg]-220), pc=laneC(d,ri);
+    const x=d%2===0?pos:pc, y=d%2===0?pc:pos;
+    if(traffic.some(c=>Math.hypot(c.x-x,c.y-y)<90)||Math.hypot(x-car.x,y-car.y)<140) continue;
+    const cr=88+Math.random()*34;
+    traffic.push({x,y,d,ri,v:cr*.6,cruise:cr,ang:Math.atan2(DIRS[d][1],DIRS[d][0]),off:0,dec:null,stuck:0,yieldT:0,ghost:0,ut:null,brake:false,
+      c:CAR_COLS[traffic.length%CAR_COLS.length],v2:traffic.length%3});
+    return;
+  }
+}
+function chooseTurn(c,k){
+  const A=axisArr(c.d), s=c.d<2?1:-1, o=[];
+  if(k+s>=0&&k+s<A.length) o.push(c.d,c.d);
+  for(const nd of [(c.d+1)%4,(c.d+3)%4]){ const ns=nd<2?1:-1, B=axisArr(nd); if(c.ri+ns>=0&&c.ri+ns<B.length) o.push(nd) }
+  return o[Math.floor(Math.random()*o.length)];
+}
+function startUturn(c){ c.ut={t:0,d0:c.d,d1:(c.d+2)%4,x0:c.x,y0:c.y,a0:c.ang}; c.v=0; c.dec=null; c.yieldT=0 }
+function updateTraffic(dt){
+  const sirenOn=lights.blue&&lights.siren;
+  const roadblock=lights.amber&&Math.abs(car.v)<15&&onRoad(car.x,car.y);
+  const cco=Math.cos(car.a), csi=Math.sin(car.a);
+  const policePts=[[car.x+cco*13,car.y+csi*13],[car.x-cco*13,car.y-csi*13]];
+  for(const c of traffic){
+    if(c.ut){ // keren op de weg
+      c.ut.t+=dt/1.6; const k=Math.min(1,c.ut.t), e=k*k*(3-2*k), f=DIRS[c.ut.d0], tgt=laneC(c.ut.d1,c.ri);
+      if(c.ut.d0%2===0){ c.x=c.ut.x0+f[0]*26*Math.sin(k*Math.PI); c.y=c.ut.y0+(tgt-c.ut.y0)*e }
+      else { c.y=c.ut.y0+f[1]*26*Math.sin(k*Math.PI); c.x=c.ut.x0+(tgt-c.ut.x0)*e }
+      c.ang=c.ut.a0-Math.PI*e;
+      if(k>=1){ c.d=c.ut.d1; c.ut=null; c.off=0; c.ang=Math.atan2(DIRS[c.d][1],DIRS[c.d][0]); c.stuck=0 }
+      continue;
+    }
+    const f=DIRS[c.d], r=rightOf(c.d), s=c.d<2?1:-1, A=axisArr(c.d);
+    let pos=c.d%2===0?c.x:c.y;
+    if(!c.dec){
+      let k=-1, any=false;
+      for(let i=0;i<A.length;i++){const dd=(A[i]-pos)*s; if(dd>30){any=true; if(dd<190&&(k<0||dd<(A[k]-pos)*s)) k=i}}
+      if(!any){ startUturn(c); continue }
+      if(k>=0){ const nd=chooseTurn(c,k); c.dec={k,nd,ix:c.d%2===0?k:c.ri,iy:c.d%2===0?c.ri:k} }
+    }
+    if(c.dec&&c.dec.nd!==c.d){ // afslaan zodra we de nieuwe rijstrook bereiken
+      const T=laneC(c.dec.nd,c.dec.k);
+      if((T-pos)*s<=0){ if(c.d%2===0) c.x=T; else c.y=T; c.ri=c.dec.k; c.d=c.dec.nd; c.dec=null; continue }
+    } else if(c.dec&&(A[c.dec.k]-pos)*s<-60) c.dec=null;
+    // wat ligt er voor ons?
+    let near=Infinity, lightStop=false, byPolice=false, byCar=false;
+    const look=36+c.v*1.15;
+    const chk=(ox,oy,rad,kind)=>{const dx=ox-c.x,dy=oy-c.y,fw=dx*f[0]+dy*f[1],lt=dx*r[0]+dy*r[1];
+      if(fw>0&&Math.abs(lt)<11+rad){const dd=fw-24-rad; if(dd<look&&dd<near){near=dd; byPolice=kind==='p'; byCar=kind==='c'}}};
+    if(c.dec){ const dk=(A[c.dec.k]-pos)*s, sd=dk-82-24, L=lightFor(c.dec.ix,c.dec.iy,c.d%2===0);
+      if(L!=='g'&&sd>-3&&!(L==='y'&&sd<16)&&sd<look){ near=Math.max(0,sd); lightStop=true } }
+    if(c.ghost<=0) for(const o of traffic){ if(o===c) continue; const oc=Math.cos(o.ang),os=Math.sin(o.ang); chk(o.x+oc*13,o.y+os*13,11,'c'); chk(o.x-oc*13,o.y-os*13,11,'c') }
+    for(const p of peds) chk(p.x,p.y,5,'w');
+    for(const o of sceneObs) chk(o[0],o[1],o[2],'p');
+    if(!inCar) chk(player.x,player.y,7,'p');
+    for(const [px,py] of policePts) chk(px,py,11,'p');
+    // politie met oranje licht op de weg: omkeren
+    if(roadblock){ for(const [px,py] of policePts){ const dx=px-c.x,dy=py-c.y,fw=dx*f[0]+dy*f[1],lt=dx*r[0]+dy*r[1];
+      if(fw>0&&fw<180&&Math.abs(lt)<RW+20){ startUturn(c); break } } if(c.ut) continue }
+    // politie met blauw en sirene in de buurt: aan de kant
+    if(sirenOn&&Math.hypot(car.x-c.x,car.y-c.y)<240) c.yieldT=1.2;
+    c.yieldT-=dt; c.ghost-=dt;
+    let tv=c.cruise; if(c.dec&&c.dec.nd!==c.d) tv=Math.min(tv,62);
+    if(near<Infinity) tv=Math.min(tv,Math.max(0,(near-5)*1.5));
+    const offT=c.yieldT>0?15:0; if(c.yieldT>0) tv=Math.min(tv,Math.abs(c.off-15)<4?0:30);
+    c.brake=tv<c.v-4;
+    c.v+=Math.max(-280*dt,Math.min(90*dt,tv-c.v));
+    if(c.v<3&&!lightStop&&c.yieldT<=0) c.stuck+=dt; else c.stuck=0;
+    if(c.stuck>4&&byPolice){ startUturn(c); continue }
+    if(c.stuck>3&&byCar&&c.dec&&Math.abs((A[c.dec.k]-pos)*s)<80){ c.ghost=1.5; c.stuck=0 }
+    if(c.stuck>9&&byCar){ c.ghost=1.5; c.stuck=0 }
+    c.x+=f[0]*c.v*dt; c.y+=f[1]*c.v*dt;
+    c.off+=(offT-c.off)*Math.min(1,dt*3);
+    const pc=laneC(c.d,c.ri); if(c.d%2===0) c.y=pc+c.off*r[1]; else c.x=pc+c.off*r[0];
+    const ta=Math.atan2(f[1],f[0]); let da=Math.atan2(Math.sin(ta-c.ang),Math.cos(ta-c.ang)); c.ang+=Math.sign(da)*Math.min(Math.abs(da),7*dt);
+  }
+}
+
+/* ---------- Voetgangers: lopen over de stoep, steken over bij zebrapaden met groen ---------- */
+const PED_COL=['#8f7ab8','#c29a6a','#6aa3a8','#b86a7a','#8aa86a','#a0a0b0','#d0b060','#5f6f9a'];
+const SKIN=['#e8c9a6','#c99a72','#8d5f3f','#f1d4b8','#a8754f'];
+const peds=[];
+const nodePos=n=>[X[n.ix]+n.sx*SWC, Y[n.iy]+n.sy*SWC];
+const sameN=(a,b)=>a&&b&&a.ix===b.ix&&a.iy===b.iy&&a.sx===b.sx&&a.sy===b.sy;
+function spawnPed(){
+  const n={ix:Math.floor(Math.random()*nX),iy:Math.floor(Math.random()*nY),sx:Math.random()<.5?-1:1,sy:Math.random()<.5?-1:1};
+  const [x,y]=nodePos(n);
+  peds.push({n,to:null,t:0,x,y,sp:15+Math.random()*8,wait:0,off:(Math.random()*2-1)*7,c:PED_COL[peds.length%PED_COL.length],
+    skin:SKIN[peds.length%SKIN.length],dir:0,step:Math.random()*6,prev:null,go:true,cross:null});
+}
+function pedOptions(p){
+  const n=p.n, o=[];
+  if(n.ix+n.sx>=0&&n.ix+n.sx<nX) o.push({to:{ix:n.ix+n.sx,iy:n.iy,sx:-n.sx,sy:n.sy},w:2,c:null});
+  if(n.iy+n.sy>=0&&n.iy+n.sy<nY) o.push({to:{ix:n.ix,iy:n.iy+n.sy,sx:n.sx,sy:-n.sy},w:2,c:null});
+  const yv=Y[n.iy]+n.sy*SWC; o.push({to:{ix:n.ix,iy:n.iy,sx:-n.sx,sy:n.sy},w:1.2,c:(yv>Y[0]-RW&&yv<Y[nY-1]+RW)?'v':null});
+  const xh=X[n.ix]+n.sx*SWC; o.push({to:{ix:n.ix,iy:n.iy,sx:n.sx,sy:-n.sy},w:1.2,c:(xh>X[0]-RW&&xh<X[nX-1]+RW)?'h':null});
+  return o;
+}
+function updatePeds(dt){
+  for(const p of peds){
+    if(!p.to){
+      const o=pedOptions(p); let tot=0; for(const q of o){ if(sameN(q.to,p.prev)) q.w*=.15; tot+=q.w }
+      let r=Math.random()*tot, ch=o[0]; for(const q of o){ r-=q.w; if(r<=0){ch=q;break} }
+      p.to=ch.to; p.cross=ch.c; p.t=0; p.go=!ch.c; p.wait=0;
+    }
+    if(!p.go){ // wachten op groen voor voetgangers
+      const t=phase(p.n.ix,p.n.iy);
+      if((p.cross==='v'&&t<3.5)||(p.cross==='h'&&t>=8&&t<11.5)) p.go=true;
+      else { p.wait+=dt; if(p.wait>30) p.to=null; continue }
+    }
+    const [x0,y0]=nodePos(p.n), [x1,y1]=nodePos(p.to), len=Math.hypot(x1-x0,y1-y0)||1;
+    // niet tegen de politieauto aan lopen
+    if(Math.hypot(car.x-p.x,car.y-p.y)<26&&p.t>0.05&&p.t<0.95) continue;
+    p.t+=p.sp*dt/len;
+    if(p.t>=1){ p.prev=p.n; p.n=p.to; p.to=null; p.t=1 }
+    const k=Math.min(1,p.t), dx=(x1-x0)/len, dy=(y1-y0)/len, off=p.cross?0:p.off;
+    p.x=x0+(x1-x0)*k-dy*off; p.y=y0+(y1-y0)*k+dx*off; p.dir=Math.atan2(dy,dx); p.step+=dt*8;
+    if(!p.to) p.t=0;
+  }
+}
+
+/* ---------- Spelstatus en scherm ---------- */
+let mode='start', st=null, target=null, current=null;
+const clamp=n=>Math.max(0,Math.min(100,n));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const best=()=>{try{return +localStorage.getItem('dienstwijk-best')||0}catch(e){return 0}};
+const saveBest=n=>{try{localStorage.setItem('dienstwijk-best',String(n))}catch(e){}};
+const $=id=>document.getElementById(id);
+const cv=$('cv'), ctx=cv.getContext('2d'), panel=$('panel'), hud=$('hud'), joy=$('joy'), act=$('act'), banner=$('banner'), sw=$('sw');
+let cssW=0,cssH=0,dpr=1,scale=1;
+function resize(){
+  const r=$('game').getBoundingClientRect(); dpr=Math.min(2.5,window.devicePixelRatio||1);
+  cssW=r.width; cssH=r.height; cv.width=Math.round(cssW*dpr); cv.height=Math.round(cssH*dpr);
+  scale=Math.min(1.7,Math.max(0.9,cssW/380));
+}
+new ResizeObserver(resize).observe($('game')); resize();
+
+/* ---------- Agent en politieauto (VW Touran) ---------- */
+const BUREAU=blk(0,1);
+const SPAWN_P=[BUREAU.x0+60,BUREAU.y1-40], SPAWN_C=[BUREAU.x0+150,(BUREAU.split+BUREAU.y1)/2+6];
+const player={x:SPAWN_P[0],y:SPAWN_P[1],face:0,walk:0};
+const car={x:SPAWN_C[0],y:SPAWN_C[1],a:0,v:0};
+const lights={blue:false,amber:false,siren:false};
+let inCar=false, zoom=1, crashCd=0, flashT=0;
+function setBtns(){ $('bBlue').classList.toggle('on',lights.blue); $('bAmber').classList.toggle('on',lights.amber); $('bSiren').classList.toggle('on',lights.siren) }
+function toggleLight(k){ lights[k]=!lights[k]; if(k==='siren') ensureAudio(); setBtns() }
+$('bBlue').onclick=()=>toggleLight('blue'); $('bAmber').onclick=()=>toggleLight('amber'); $('bSiren').onclick=()=>toggleLight('siren');
+
+// Nederlandse tweetoon-sirene (hoog-laag), start pas na een tik
+let AC=null, sirenOsc=null, sirenGain=null, sirenLast=-1;
+function ensureAudio(){
+  if(AC){ if(AC.state==='suspended') AC.resume(); return }
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    sirenOsc=AC.createOscillator(); sirenOsc.type='sawtooth'; sirenOsc.frequency.value=440;
+    const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=1900;
+    sirenGain=AC.createGain(); sirenGain.gain.value=0;
+    sirenOsc.connect(f); f.connect(sirenGain); sirenGain.connect(AC.destination); sirenOsc.start();
+  }catch(e){ AC=null }
+}
+function updateSiren(){
+  if(!AC||!sirenGain) return;
+  const on=lights.siren&&mode==='play';
+  const vol=on?(inCar?0.07:0.035):0;
+  sirenGain.gain.setTargetAtTime(vol,AC.currentTime,0.03);
+  if(on){ const hi=Math.floor(AC.currentTime/0.65)%2; if(hi!==sirenLast){ sirenLast=hi; sirenOsc.frequency.setValueAtTime(hi?587:440,AC.currentTime) } }
+}
+const CAR_PTS=[[23,10],[23,-10],[-23,10],[-23,-10],[23,0],[-23,0],[0,10],[0,-10]];
+function carBlocked(x,y,a){const co=Math.cos(a),si=Math.sin(a);for(const [lx,ly] of CAR_PTS) if(solidAt(x+co*lx-si*ly,y+si*lx+co*ly)) return true;return false}
+function carHitsTraffic(x,y,a){
+  const co=Math.cos(a),si=Math.sin(a), pts=[[x+co*13,y+si*13],[x-co*13,y-si*13]];
+  for(const c of traffic.concat(sceneCars)){const cc=Math.cos(c.ang),cs=Math.sin(c.ang);
+    for(const o of [[c.x+cc*13,c.y+cs*13],[c.x-cc*13,c.y-cs*13]]) for(const p of pts) if((p[0]-o[0])**2+(p[1]-o[1])**2<441) return true}
+  return false;
+}
+function exitCar(){
+  car.v=0;
+  for(const s of [-1,1,2]){
+    const a=s===2?car.a+Math.PI:car.a+Math.PI/2*s, dist=s===2?36:24;
+    const px=car.x+Math.cos(a)*dist, py=car.y+Math.sin(a)*dist;
+    if(!blocked(px,py,6)){ player.x=px; player.y=py; inCar=false; return }
+  }
+}
+const nearCar=()=>Math.hypot(player.x-car.x,player.y-car.y)<=40;
+
+/* ---------- Voertuigen tekenen (lengte langs de x-as, voorkant rechts) ---------- */
+function drawCivil(g,c){
+  g.save(); g.translate(c.x,c.y); g.rotate(c.ang);
+  g.fillStyle='rgba(0,0,0,.4)'; rrp(g,-22,-9,49,22,6); g.fill();
+  g.fillStyle='#0b0e15'; for(const wx of [-15,14]) for(const wy of [-11.4,11.4]) g.fillRect(wx-5,wy-2.6,10,5.2);
+  g.fillStyle=c.c; rrp(g,-24,-11,48,22,c.v===1?4:6); g.fill();
+  g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(-24,-11,48,1.6); g.fillRect(-24,9.4,48,1.6);
+  g.fillStyle='#141b2a';
+  g.beginPath(); g.moveTo(10,-9); g.lineTo(10,9); g.lineTo(4,8); g.lineTo(4,-8); g.fill();          // voorruit
+  if(c.v===2){ g.fillRect(-23,-8,3.4,16) } else { g.beginPath(); g.moveTo(-17,-8.5); g.lineTo(-17,8.5); g.lineTo(-13,7.6); g.lineTo(-13,-7.6); g.fill() }
+  g.fillStyle='rgba(255,255,255,.1)'; rrp(g,c.v===2?-19:-12,-8.5,c.v===2?22:15,17,3); g.fill();          // dak
+  g.fillStyle='#fff2c0'; g.fillRect(22.4,-8.4,1.8,3.4); g.fillRect(22.4,5,1.8,3.4);
+  g.fillStyle=c.brake?'#ff3a30':'#8a1f1f'; g.fillRect(-24,-8.6,1.8,3.6); g.fillRect(-24,5,1.8,3.6);
+  g.restore();
+}
+
+/* ---------- Besturing ---------- */
+const keys={}; let jv={x:0,y:0}, jid=null;
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)&&mode==='play') e.preventDefault();
+  keys[k]=true;
+  if((k==='e'||k===' ')&&mode==='play'&&!e.repeat) tryAct();
+  if(mode==='play'&&inCar){ if(k==='1') toggleLight('blue'); if(k==='2') toggleLight('amber'); if(k==='3') toggleLight('siren') }
+});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+function moveJoy(e){
+  const r=joy.getBoundingClientRect(), max=r.width/2-8;
+  let dx=e.clientX-(r.left+r.width/2), dy=e.clientY-(r.top+r.height/2);
+  const m=Math.hypot(dx,dy); if(m>max){dx*=max/m;dy*=max/m}
+  $('knob').style.transform=`translate(${dx}px,${dy}px)`;
+  jv=Math.hypot(dx,dy)/max<0.15?{x:0,y:0}:{x:dx/max,y:dy/max};
+}
+joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);moveJoy(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)moveJoy(e)});
+const endJoy=e=>{if(e.pointerId===jid){jid=null;jv={x:0,y:0};$('knob').style.transform='translate(0,0)'}};
+joy.addEventListener('pointerup',endJoy); joy.addEventListener('pointercancel',endJoy);
+act.addEventListener('click',()=>{ if(mode==='play') tryAct() });
+const isNear=()=>target&&Math.hypot(player.x-target.x,player.y-target.y)<=(inCar?70:46);
+function tryAct(){
+  if(isNear()){ if(inCar) car.v=0; openIncident(); return }
+  if(!inCar&&nearCar()){ inCar=true; player.x=car.x; player.y=car.y; updateActBtn(); return }
+  if(inCar&&Math.abs(car.v)<40){ exitCar(); updateActBtn() }
+}
+function updateActBtn(){
+  let t='Actie', ready=false;
+  if(isNear()) ready=true;
+  else if(!inCar&&nearCar()){ t='Instap'; ready=true }
+  else if(inCar&&Math.abs(car.v)<40) t='Uitstap';
+  act.textContent=t; act.classList.toggle('ready',ready);
+}
+
+/* ---------- Politieauto volgens de foto: wit, zwarte daklijnen, zilveren lichtbalk, rood-blauwe striping ---------- */
+function drawTouran(g,x,y,a,L,time){
+  const ph=Math.floor(time/110)%8, bl=L.blue&&(ph===0||ph===2), br=L.blue&&(ph===4||ph===6);
+  const ap=Math.floor(time/300)%2, al=L.amber&&ap===0, ar=L.amber&&ap===1;
+  const RED='#e23a2a', BLUE='#2050c8';
+  g.save(); g.translate(x,y); g.rotate(a);
+  g.fillStyle='rgba(0,0,0,.42)'; rrp(g,-22,-9,49,22,6); g.fill();
+  g.fillStyle='#0b0e15'; for(const wx of [-15,14]) for(const wy of [-11.4,11.4]) g.fillRect(wx-5,wy-2.6,10,5.2);
+  g.fillStyle='#e8ebf0'; g.fillRect(4,-13.4,4,2.8); g.fillRect(4,10.6,4,2.8);                 // spiegels
+  g.fillStyle='#1a2030'; g.fillRect(4,-13.4,1,2.8); g.fillRect(4,10.6,1,2.8);
+  g.fillStyle='#f5f7fa'; rrp(g,-24,-11,48,22,5); g.fill();                                     // carrosserie
+  g.save(); rrp(g,-24,-11,48,22,5); g.clip();
+  // flanken: blauwe band met schuine rode vlakken (portieren)
+  for(const s of [-1,1]){
+    const y0=s<0?-11:8.7;
+    g.fillStyle=BLUE; g.fillRect(-8,y0,24,2.3);
+    g.fillStyle=RED;
+    for(const [x0,w] of [[-8,4],[1,5],[11,5]]){ g.beginPath(); g.moveTo(x0,y0); g.lineTo(x0+w,y0); g.lineTo(x0+w+1.6,y0+2.3); g.lineTo(x0+1.6,y0+2.3); g.fill() }
+  }
+  // voorbumper: rood-blauwe chevrons
+  g.fillStyle=RED; g.fillRect(19.5,-11,5,22);
+  g.fillStyle=BLUE; g.beginPath(); g.moveTo(19.5,-11); g.lineTo(21.6,-11); g.lineTo(24.5,-2); g.lineTo(24.5,2); g.lineTo(21.6,11); g.lineTo(19.5,11); g.lineTo(22.2,0); g.closePath(); g.fill();
+  g.fillStyle='#f5f7fa'; g.fillRect(19.1,-11,.6,22);
+  g.restore();
+  // motorkap met POLITIE
+  g.save(); g.translate(15.4,0); g.rotate(-Math.PI/2);
+  g.font="700 4.6px 'Barlow Condensed','Arial Narrow',sans-serif"; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle=BLUE; g.fillText('POLITIE',0,0);
+  g.restore();
+  // voorruit, zijruiten en zwarte daklijnen
+  g.fillStyle='#141a28'; g.beginPath(); g.moveTo(11.5,-9.8); g.lineTo(11.5,9.8); g.lineTo(3.5,8.8); g.lineTo(3.5,-8.8); g.closePath(); g.fill();
+  g.fillStyle='#1b2232'; g.fillRect(-19,-10.9,22.5,1.8); g.fillRect(-19,9.1,22.5,1.8);
+  g.fillStyle='#0d1119'; g.fillRect(-19,-9.2,22.5,.9); g.fillRect(-19,8.3,22.5,.9);
+  // dakantenne
+  g.fillStyle='#1b2232'; g.beginPath(); g.arc(-13,-2.5,1,0,6.3); g.fill(); g.fillRect(-15.5,-0.6,3,1.2);
+  // lichtbalk: zilveren frame, zwart midden, buiten blauw en binnen oranje
+  g.fillStyle='#c6ccd6'; rrp(g,-4,-10,6.4,20,1.6); g.fill();
+  g.fillStyle='#10141d'; g.fillRect(-3.2,-8.6,4.8,17.2);
+  g.fillStyle=bl?'#a8c6ff':'#1a3270'; g.fillRect(-3,-8.4,4.4,4);
+  g.fillStyle=al?'#ffd27a':'#5a380e'; g.fillRect(-3,-4.2,4.4,4);
+  g.fillStyle=ar?'#ffd27a':'#5a380e'; g.fillRect(-3,0.2,4.4,4);
+  g.fillStyle=br?'#a8c6ff':'#1a3270'; g.fillRect(-3,4.4,4.4,4);
+  // achterkant: zwarte spoiler en achterlichten
+  g.fillStyle='#141a26'; g.fillRect(-24,-9,2.6,18);
+  g.fillStyle='#c42a2a'; g.fillRect(-24,-10.6,2.4,3); g.fillRect(-24,7.6,2.4,3);
+  // koplampen en grillflitsers
+  g.fillStyle='#f0f4ff'; g.fillRect(22.6,-9,1.6,3.2); g.fillRect(22.6,5.8,1.6,3.2);
+  g.fillStyle=br?'#a8c6ff':'#22305a'; g.fillRect(23,-4.2,1.2,2);
+  g.fillStyle=bl?'#a8c6ff':'#22305a'; g.fillRect(23,2.2,1.2,2);
+  g.restore();
+}
+
+/* ---------- Rijden met stuur, gas en rem ---------- */
+let sceneCars=[], sceneObs=[];
+function drive(steer,gas,brake,dt){
+  crashCd-=dt; flashT-=dt;
+  if(gas) car.v+=(car.v<0?320:120*(1-Math.max(0,car.v)/245))*dt;
+  else if(brake){ if(car.v>2) car.v-=320*dt; else car.v=Math.max(-70,car.v-90*dt) }
+  else car.v-=Math.sign(car.v)*Math.min(Math.abs(car.v),45*dt);
+  car.v=Math.max(-70,Math.min(230,car.v));
+  const maxS=0.6*(1-Math.min(0.5,Math.abs(car.v)/420));
+  const na=car.a+car.v/28*Math.tan(steer*maxS)*dt;
+  if(!carBlocked(car.x,car.y,na)) car.a=na;
+  const dx=Math.cos(car.a)*car.v*dt, dy=Math.sin(car.a)*car.v*dt;
+  const overlap=carHitsTraffic(car.x,car.y,car.a);
+  const ok=(x,y)=>!carBlocked(x,y,car.a)&&(overlap||!carHitsTraffic(x,y,car.a));
+  let moved=true;
+  if(ok(car.x+dx,car.y+dy)){car.x+=dx;car.y+=dy}
+  else if(ok(car.x+dx,car.y)){car.x+=dx;car.v*=0.96}
+  else if(ok(car.x,car.y+dy)){car.y+=dy;car.v*=0.96}
+  else moved=false;
+  if(!moved&&Math.abs(car.v)>5){ if(Math.abs(car.v)>140&&crashCd<=0){ st.r=clamp(st.r-3); updateHud(); crashCd=1.5; flashT=1.5; updateBanner() } car.v*=0.2 }
+  player.x=car.x; player.y=car.y;
+}
+const wheelEl=$('wheel'), wheelSvg=wheelEl.querySelector('svg'), pedals=$('pedals'), speedEl=$('speed'), gameEl=$('game');
+let wheelRot=0, wheelHeld=null, wheelLastA=0, gasDown=false, brakeDown=false, kSteer=0;
+const ptrAngle=e=>{const r=wheelEl.getBoundingClientRect();return Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI};
+wheelEl.addEventListener('pointerdown',e=>{wheelHeld=e.pointerId;wheelEl.setPointerCapture(e.pointerId);wheelLastA=ptrAngle(e)});
+wheelEl.addEventListener('pointermove',e=>{if(e.pointerId!==wheelHeld)return;const a=ptrAngle(e);let d=a-wheelLastA;if(d>180)d-=360;if(d<-180)d+=360;wheelLastA=a;wheelRot=Math.max(-160,Math.min(160,wheelRot+d))});
+const relWheel=e=>{if(e.pointerId===wheelHeld)wheelHeld=null};
+wheelEl.addEventListener('pointerup',relWheel); wheelEl.addEventListener('pointercancel',relWheel);
+function pedal(el,set){
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);set(true);el.classList.add('down')});
+  const up=()=>{set(false);el.classList.remove('down')};
+  el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up); el.addEventListener('lostpointercapture',up);
+}
+pedal($('gas'),v=>gasDown=v); pedal($('brake'),v=>brakeDown=v);
+function carControls(dt){
+  const kl=keys.a||keys.arrowleft, kr=keys.d||keys.arrowright;
+  if(kl||kr){ const t=(kr?1:0)-(kl?1:0); kSteer+=Math.max(-3.5*dt,Math.min(3.5*dt,t-kSteer)); wheelRot=kSteer*160 }
+  else { kSteer=0; if(wheelHeld===null) wheelRot-=Math.sign(wheelRot)*Math.min(Math.abs(wheelRot),320*dt) }
+  wheelSvg.style.transform=`rotate(${wheelRot}deg)`;
+  drive(wheelRot/160, gasDown||keys.w||keys.arrowup, brakeDown||keys.s||keys.arrowdown, dt);
+  speedEl.firstChild.nodeValue=String(Math.round(Math.abs(car.v)*PXM*3.6));
+}
+
+/* ---------- Hud en meldkamer ---------- */
+function statsHtml(){
+  const row=(n,v)=>`<div class="stat"><span>${n}<b>${v}</b></span><div class="track"><div class="fill ${v<25?'low':''}" style="width:${v}%"></div></div></div>`;
+  return row('Vertrouwen',st.v)+row('Procedure',st.p)+row('Rust',st.r);
+}
+function updateHud(){ if(st) $('stats').innerHTML=statsHtml() }
+let bannerT=0;
+function updateBanner(){
+  if(!current) return;
+  const d=Math.hypot(player.x-target.x,player.y-target.y), m=Math.max(0,Math.round(d*PXM/10)*10);
+  banner.innerHTML=`<span class="tag">Meldkamer &middot; melding ${st.m+1} van 5 &middot; ${current.tijd}</span><b>${current.titel}</b><span class="muted">${current.plaats} &middot; ${isNear()?'Je bent ter plaatse':'nog ± '+m+' m'}</span>${flashT>0?'<b style="color:var(--bad)">Botsing, rust −3</b>':''}`;
+}
+
+/* ---------- Paneel: start, gesprek, einde ---------- */
+function showPanel(html){ panel.innerHTML=html; panel.hidden=false; panel.scrollTop=0; joy.hidden=true; act.hidden=true; sw.hidden=true; wheelEl.hidden=true; pedals.hidden=true; speedEl.hidden=true; gasDown=brakeDown=false }
+function hidePanel(){ panel.hidden=true; joy.hidden=false; act.hidden=false }
+function startScreen(){
+  mode='start'; hud.hidden=true; joy.hidden=true; act.hidden=true;
+  const b=best();
+  showPanel(`
+    <span class="tag">Nachtdienst, wijk Noord</span>
+    <h1>Dienst<br>wijk</h1>
+    <p class="muted">Je bent wijkagent in de fictieve stad Nieuwerdam. Ga naar de meldingen van de meldkamer, te voet of met je dienstauto, en kies hoe je ze afhandelt.</p>
+    <div class="card"><p class="muted">Lopen met de joystick links, de ronde knop voor Actie, Instap en Uitstap. In de auto stuur je met het stuur en rijd je met Gas en Rem (rem lang indrukken is achteruit). Op een computer: pijltjes of WASD en de spatiebalk.<br><br>
+    Je VW Touran staat op de parkeerplaats van Bureau Noord. In de auto zet je blauw, oranje en de sirene los aan en uit (computer: 1, 2, 3).<br><br>
+    Blauw met sirene: verkeer gaat aan de kant. Stilstaan op de weg met oranje licht: verkeer keert om.${b?`<br><br>Beste dienst: <b style="color:var(--ink)">${b} punten</b>`:''}</p></div>
+    <button class="primary" id="go">Begin dienst</button>
+    <p class="muted" style="font-size:.82rem">Spel met verzonnen namen en situaties. Het geeft geen officiële werkwijze weer.</p>`);
+  $('go').onclick=newShift;
+}
+function newShift(){
+  st={order:shuffle(MELDINGEN).slice(0,5),m:0,step:0,v:60,p:60,r:70,log:[]};
+  player.x=SPAWN_P[0]; player.y=SPAWN_P[1]; player.face=0;
+  car.x=SPAWN_C[0]; car.y=SPAWN_C[1]; car.a=0; car.v=0; inCar=false;
+  lights.blue=lights.amber=lights.siren=false; setBtns();
+  hud.hidden=false; hidePanel(); updateHud(); dispatch(); mode='play';
+}
+function dispatch(){
+  current=st.order[st.m]; const L=LOCS[current.loc]; target={x:L[0],y:L[1]}; setupScene(current.loc); updateBanner();
+}
+function openIncident(){ mode='dialog'; st.step=0; renderStep() }
+function renderStep(){
+  const [tekst,keuzes]=current.stappen[st.step];
+  showPanel(`
+    <div><span class="tag">${current.tijd} &middot; ${current.plaats}</span><h2>${current.titel}</h2></div>
+    ${st.step===0?`<div class="radio"><span class="tag">Meldkamer</span>${current.melding}</div>`:''}
+    <p>${tekst}</p>
+    <div class="choices">${keuzes.map((k,i)=>`<button data-i="${i}">${k[0]}</button>`).join('')}</div>`);
+  panel.querySelectorAll('.choices button').forEach(b=>b.onclick=()=>choose(+b.dataset.i));
+}
+const chip=(l,d)=>d?`<span class="chip ${d>0?'up':'down'}">${l} ${d>0?'+':''}${d}</span>`:'';
+function choose(i){
+  const [,uit,dv,dp,dr,next]=current.stappen[st.step][1][i];
+  st.v=clamp(st.v+dv); st.p=clamp(st.p+dp); st.r=clamp(st.r+dr); updateHud();
+  const exhausted=st.r<=0;
+  showPanel(`<span class="tag">Uitkomst</span><p>${uit}</p><div class="deltas">${chip('Vertrouwen',dv)}${chip('Procedure',dp)}${chip('Rust',dr)}</div><button class="primary" id="next">Verder</button>`);
+  $('next').onclick=()=>{
+    if(next===-1){
+      st.log.push(current.titel); st.m++; st.step=0;
+      if(st.m>=5||exhausted) return endScreen(exhausted);
+      hidePanel(); dispatch(); mode='play';
+    } else { st.step=next; renderStep() }
+  };
+}
+function endScreen(exhausted){
+  mode='end'; current=null; target=null; hud.hidden=true; setupScene(null);
+  const score=Math.round((st.v+st.p+st.r)/3), prev=best(); if(score>prev) saveBest(score);
+  const rating=exhausted?'Uitgeput van de dienst gehaald':score>=75?'Uitmuntende dienst':score>=60?'Goede dienst':score>=45?'Pittige dienst':'Terug naar de opleiding';
+  const text=exhausted?'Je rust is op. Een collega neemt je laatste meldingen over.':score>=75?'Je collega’s en de burgers hebben je werk gezien. Dit is hoe je een wijk draagt.':score>=60?'Een solide nacht. Een paar keuzes hadden anders gekund.':score>=45?'Niet alles ging soepel. Er valt veel te leren.':'Je hebt meer geleerd van wat misging dan van wat goed ging.';
+  showPanel(`
+    <span class="tag">Einde dienst &middot; 06:00</span>
+    <div class="big">${score}</div><h2>${rating}</h2><p>${text}</p>
+    <div class="stats">${statsHtml()}</div>
+    <div class="card"><ul class="log">${st.log.map(t=>`<li>${t}</li>`).join('')}</ul></div>
+    <button class="primary" id="again">Nieuwe dienst</button>`);
+  $('again').onclick=newShift;
+}
+
+/* ---------- Meldingen als tafereel in de wereld ---------- */
+let sceneKey=null;
+const CRASH={x:916,y:642,ang:Math.PI/2+0.45,c:'#3a5a8c',v:0,brake:true};
+function setupScene(key){
+  sceneKey=key; sceneCars=[]; sceneObs=[];
+  if(key==='haven'){
+    sceneCars=[CRASH];
+    const cc=Math.cos(CRASH.ang), cs=Math.sin(CRASH.ang);
+    sceneObs=[[CRASH.x+cc*13,CRASH.y+cs*13,11],[CRASH.x-cc*13,CRASH.y-cs*13,11],[918,598,9],[902,608,7]];
+  }
+}
+function drawPerson(x,y,dir,o){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(dir);
+  if(o.lying){
+    ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(1,2,10,5,0,0,6.3); ctx.fill();
+    ctx.fillStyle='#1a1f2b'; ctx.fillRect(-11,-3,6,2.2); ctx.fillRect(-11,1,6,2.2);
+    ctx.fillStyle=o.body; ctx.beginPath(); ctx.ellipse(0,0,7,3.8,0,0,6.3); ctx.fill();
+    ctx.fillStyle=o.skin; ctx.beginPath(); ctx.arc(8.5,0,2.8,0,6.3); ctx.fill();
+    if(o.helmet){ ctx.fillStyle=o.helmet; ctx.beginPath(); ctx.arc(8.8,0,3,Math.PI*1.5,Math.PI*.5); ctx.fill() }
+    ctx.restore(); return;
+  }
+  const sw=Math.sin(o.step||0)*3, wave=o.arms?Math.sin(performance.now()/160)*o.arms:0;
+  ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(1,2,6.5,4.5,0,0,6.3); ctx.fill();
+  ctx.fillStyle='#1a1f2b'; ctx.beginPath(); ctx.ellipse(sw,-2.4,2.6,1.6,0,0,6.3); ctx.ellipse(-sw,2.4,2.6,1.6,0,0,6.3); ctx.fill();
+  if(o.arms){ ctx.strokeStyle=o.body; ctx.lineWidth=2; ctx.lineCap='round'; ctx.beginPath();
+    ctx.moveTo(0,-4.5); ctx.lineTo(5+wave,-8); ctx.moveTo(0,4.5); ctx.lineTo(5-wave,8); ctx.stroke(); ctx.lineCap='butt' }
+  ctx.fillStyle=o.body; ctx.beginPath(); ctx.ellipse(0,0,3.8,6.2,0,0,6.3); ctx.fill();
+  if(o.tag){ ctx.fillStyle='#e23a2a'; ctx.fillRect(1,-3.5,1.6,2.4) }
+  const hx=o.headDown?1.6:0.6;
+  ctx.fillStyle=o.skin; ctx.beginPath(); ctx.arc(hx,0,2.9,0,6.3); ctx.fill();
+  ctx.fillStyle=o.hair||'#2b2018'; ctx.beginPath(); ctx.arc(hx-1,0,2.7,Math.PI*.5,Math.PI*1.5); ctx.fill();
+  if(o.hood){ ctx.fillStyle=o.body; ctx.beginPath(); ctx.arc(hx-.6,0,3.2,Math.PI*.4,Math.PI*1.6); ctx.fill() }
+  if(o.phone){ ctx.fillStyle='#bfe0ff'; ctx.fillRect(hx+1.4,-4.6,1.8,2.6) }
+  ctx.restore();
+}
+function bubble(x,y,text,col='#f2f5fa',ink='#111827'){
+  ctx.font="700 8px 'Barlow Condensed','Arial Narrow',sans-serif"; const w=ctx.measureText(text).width+8;
+  ctx.fillStyle=col; rrp(ctx,x-w/2,y-12,w,12,4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x-3,y); ctx.lineTo(x,y+4); ctx.lineTo(x+3,y); ctx.fill();
+  ctx.fillStyle=ink; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text,x,y-5.6);
+}
+function drawBike(x,y,a){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+  ctx.strokeStyle='#c8ccd6'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.arc(-6,0,4,0,6.3); ctx.arc(6,0,4,0,6.3); ctx.stroke();
+  ctx.strokeStyle='#2f8f6a'; ctx.lineWidth=1.8; ctx.beginPath(); ctx.moveTo(-6,0); ctx.lineTo(0,-3); ctx.lineTo(6,0); ctx.moveTo(0,-3); ctx.lineTo(-1,1); ctx.stroke();
+  ctx.restore();
+}
+function drawScene(time){
+  if(!sceneKey) return;
+  const t=time/1000;
+  if(sceneKey==='meidoorn'){
+    ctx.fillStyle='#d9a03b'; ctx.fillRect(320,442,12,3);                                   // open voordeur
+    for(let i=0;i<4;i++){ const k=((t*0.6+i/4)%1); ctx.globalAlpha=1-k; ctx.fillStyle=['#ff7ad9','#7ad7ff','#ffe07a','#b98cff'][i];
+      ctx.font="700 12px sans-serif"; ctx.textAlign='center'; ctx.fillText(i%2?'♫':'♪',318+i*6+Math.sin(t*3+i)*6,420-k*46) }
+    ctx.globalAlpha=1;
+    drawPerson(326,452,Math.PI/2,{body:'#7d8597',skin:'#e8c9a6',hair:'#3a2a1a'});
+    drawPerson(366,468,Math.PI,{body:'#c9b8e0',skin:'#f1d4b8',hair:'#8a8a8a',arms:4});
+    if(Math.floor(t/3)%2===0) bubble(366,452,'Al drie uur!');
+  }
+  if(sceneKey==='winkel'){
+    ctx.fillStyle='rgba(255,240,200,.85)'; ctx.fillRect(772,322,36,5);                        // schuifdeur
+    ctx.save(); ctx.translate(790,430); ctx.strokeStyle='#9aa3b8'; ctx.lineWidth=1.4; ctx.strokeRect(-7,-5,14,10);
+    for(let i=-5;i<=5;i+=3.3){ctx.beginPath();ctx.moveTo(i,-5);ctx.lineTo(i,5);ctx.stroke()} ctx.fillStyle='#2b2f3a'; ctx.fillRect(-9,-5,2,10); ctx.restore();
+    for(const [x,y,c] of [[812,412,'#e23a2a'],[816,416,'#2fb36a'],[809,418,'#ffd23a']]){ ctx.fillStyle=c; ctx.beginPath(); ctx.arc(x,y,1.8,0,6.3); ctx.fill() }
+    drawPerson(776,398,0,{body:'#e6e8ec',skin:'#c99a72',hair:'#1a1410',tag:true,arms:2});
+    drawPerson(804,401,Math.PI,{body:'#3b4256',skin:'#f1d4b8',headDown:true,hood:true});
+    if(Math.floor(t/3)%2===0) bubble(776,384,'Elke week!');
+  }
+  if(sceneKey==='haven'){
+    ctx.strokeStyle='rgba(230,235,245,.5)'; ctx.lineWidth=1; ctx.setLineDash([2,2]); ctx.beginPath(); ctx.moveTo(925,620); ctx.lineTo(918,600); ctx.stroke(); ctx.setLineDash([]); // remsporen
+    ctx.fillStyle='rgba(200,210,230,.6)'; for(let i=0;i<7;i++) ctx.fillRect(906+hsh(i,3)*20,614+hsh(3,i)*12,1.6,1.6);  // glas
+    drawCivil(ctx,CRASH);
+    drawBike(918,598,0.9);
+    drawPerson(902,608,2.6,{lying:true,body:'#e0b84a',skin:'#f1d4b8',helmet:'#2a2f3a'});
+    drawPerson(884,640,0,{body:'#5f6f9a',skin:'#e8c9a6',hair:'#5a4a3a',arms:1.5});
+    drawPerson(872,600,0.3,{body:'#8aa86a',skin:'#8d5f3f',phone:true});
+    if(Math.floor(t/2.5)%2===0) bubble(902,596,'Au, mijn been');
+  }
+  if(sceneKey==='station'){
+    const y=1150+Math.sin(t*0.9)*30, dir=Math.cos(t*0.9)>0?Math.PI/2:-Math.PI/2;
+    drawPerson(458,y,dir,{body:'#6b5a4a',skin:'#e8c9a6',hair:'#6a6a6a',step:t*8,arms:2});
+    ctx.strokeStyle='rgba(255,210,120,.8)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(458,y-12,4,t*4,t*4+4); ctx.stroke();
+    drawPerson(462,1094,Math.PI/2,{body:'#8f7ab8',skin:'#f1d4b8'});
+    drawPerson(466,1212,-Math.PI/2,{body:'#a0a0b0',skin:'#c99a72',phone:true});
+    drawPerson(452,1224,-Math.PI/2,{body:'#b86a7a',skin:'#e8c9a6'});
+    if(Math.floor(t/3)%2===0) bubble(458,y-18,'Niet voor mij...');
+  }
+  if(sceneKey==='willem'){
+    for(let i=0;i<6;i++){ ctx.fillStyle='rgba(200,215,235,.7)'; ctx.fillRect(1156+hsh(i,7)*14,450+hsh(7,i)*6,2,1.4) }
+    drawPerson(1200,470,Math.PI,{body:'#5c6b4a',skin:'#f1d4b8',hair:'#c0a070',phone:true});
+    const shout=Math.sin(t*5)>0;
+    if(shout){ ctx.fillStyle='#ff4b3e'; ctx.font="800 14px 'Barlow Condensed',sans-serif"; ctx.textAlign='center'; ctx.fillText('!!',1167+Math.sin(t*20)*1.5,396) }
+    if(Math.floor(t/3)%2===1) bubble(1200,456,'Ze schreeuwen weer');
+  }
+  if(sceneKey==='rozen'){
+    const a=t*0.35, x=730+Math.cos(a)*54, y=730+Math.sin(a)*54, dir=a+Math.PI/2;
+    drawPerson(x,y,dir,{body:'#3a5a8c',skin:'#e8c9a6',hair:'#3a2a1a',step:t*7});
+    sceneLight=[x,y,dir];
+    if(Math.floor(t/2.2)%2===0) bubble(x,y-10,'Sanne! SANNE!');
+  } else sceneLight=null;
+}
+let sceneLight=null;
+function sceneGlow(time){
+  if(!sceneKey) return;
+  const t=time/1000, glow=(x,y,r,rgb,a)=>{const g=ctx.createRadialGradient(x,y,1,x,y,r);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(1,`rgba(${rgb},0)`);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)};
+  if(sceneKey==='meidoorn'){ const c=['255,80,200','80,200,255','180,120,255'][Math.floor(t*3)%3]; glow(326,414,60,c,.45) }
+  if(sceneKey==='winkel') glow(790,330,46,'255,240,200',.35);
+  if(sceneKey==='haven'&&Math.floor(t*2)%2===0){ const cc=Math.cos(CRASH.ang),cs=Math.sin(CRASH.ang);
+    for(const [lx,ly] of [[22,-9],[22,9],[-23,-9],[-23,9]]) glow(CRASH.x+cc*lx-cs*ly,CRASH.y+cs*lx+cc*ly,15,'255,160,30',.45) }
+  if(sceneKey==='station') glow(458,1150,50,'255,220,160',.18);
+  if(sceneKey==='willem'&&Math.random()>.25) glow(1167,414,50,'255,235,200',.4);
+  if(sceneLight){ const [x,y,d]=sceneLight; ctx.save(); ctx.translate(x,y); ctx.rotate(d);
+    const g=ctx.createRadialGradient(4,0,2,4,0,80); g.addColorStop(0,'rgba(255,245,200,.4)'); g.addColorStop(1,'rgba(255,245,200,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(4,0); ctx.arc(4,0,80,-.3,.3); ctx.closePath(); ctx.fill(); ctx.restore() }
+}
+
+/* ---------- Bijwerken ---------- */
+function update(dt){
+  clock+=dt;
+  if(mode==='play'){
+    let ix=jv.x, iy=jv.y;
+    if(keys.a||keys.arrowleft) ix-=1; if(keys.d||keys.arrowright) ix+=1;
+    if(keys.w||keys.arrowup) iy-=1; if(keys.s||keys.arrowdown) iy+=1;
+    const m=Math.hypot(ix,iy); if(m>1){ix/=m;iy/=m}
+    if(inCar) carControls(dt);
+    else {
+      const sp=70*dt, nx=player.x+ix*sp, ny=player.y+iy*sp;
+      if(!blocked(nx,player.y,6)) player.x=nx; if(!blocked(player.x,ny,6)) player.y=ny;
+      if(m>0.1){player.face=Math.atan2(iy,ix);player.walk+=dt*10}
+    }
+    bannerT-=dt; if(bannerT<=0){ if(current) updateBanner(); updateActBtn(); bannerT=0.2 }
+  }
+  updateTraffic(dt); updatePeds(dt);
+  zoom+=((inCar?0.78:1)-zoom)*Math.min(1,dt*3);
+  const drv=inCar&&mode==='play';
+  sw.hidden=!drv; wheelEl.hidden=!drv; pedals.hidden=!drv; speedEl.hidden=!drv; gameEl.classList.toggle('driving',drv);
+  if(mode==='play') joy.hidden=inCar;
+  updateSiren();
+}
+
+/* ---------- Tekenen ---------- */
+const SIG={g:'#3ddc84',y:'#ffb21e',r:'#ff4b3e'};
+function drawSignals(inView,glow){
+  for(let i=0;i<nX;i++) for(let j=0;j<nY;j++){
+    const x=X[i], y=Y[j]; if(!inView(x,y,140)) continue;
+    const hs=[]; // [x, y, horizontaal]
+    if(i>0) hs.push([x-86,y+RW+9,true]);
+    if(i<nX-1) hs.push([x+86,y-RW-9,true]);
+    if(j>0) hs.push([x-RW-9,y-86,false]);
+    if(j<nY-1) hs.push([x+RW+9,y+86,false]);
+    for(const [sx,sy,h] of hs){
+      const col=SIG[lightFor(i,j,h)];
+      if(glow){ const g=ctx.createRadialGradient(sx,sy,1,sx,sy,16); g.addColorStop(0,col+'88'); g.addColorStop(1,col+'00'); ctx.fillStyle=g; ctx.fillRect(sx-16,sy-16,32,32) }
+      else { ctx.fillStyle='#0d121c'; rrp(ctx,sx-5,sy-5,10,10,2); ctx.fill(); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(sx,sy,3.2,0,6.3); ctx.fill() }
+    }
+  }
+}
+function drawPed(p){
+  const a=p.dir, sw2=Math.sin(p.step)*3;
+  ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p.x+1,p.y+2,6,4,0,0,6.3); ctx.fill();
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  ctx.fillStyle='#1a1f2b'; ctx.beginPath(); ctx.ellipse(sw2,-2.4,2.6,1.6,0,0,6.3); ctx.ellipse(-sw2,2.4,2.6,1.6,0,0,6.3); ctx.fill();
+  ctx.fillStyle=p.c; ctx.beginPath(); ctx.ellipse(0,0,3.6,6,0,0,6.3); ctx.fill();
+  ctx.fillStyle=p.skin; ctx.beginPath(); ctx.arc(0.6,0,2.9,0,6.3); ctx.fill();
+  ctx.fillStyle='#2b2018'; ctx.beginPath(); ctx.arc(-0.4,0,2.6,Math.PI*.5,Math.PI*1.5); ctx.fill();
+  ctx.restore();
+}
+function drawAgent(time){
+  const a=player.face, sw2=Math.sin(player.walk)*3.4;
+  ctx.save(); ctx.translate(player.x,player.y); ctx.rotate(a);
+  const lg=ctx.createRadialGradient(0,0,4,0,0,90); lg.addColorStop(0,'rgba(255,240,180,.32)'); lg.addColorStop(1,'rgba(255,240,180,0)');
+  ctx.fillStyle=lg; ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,90,-.38,.38); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(1,2,8,5,0,0,6.3); ctx.fill();
+  ctx.fillStyle='#10141f'; ctx.beginPath(); ctx.ellipse(sw2,-2.8,3,1.8,0,0,6.3); ctx.ellipse(-sw2,2.8,3,1.8,0,0,6.3); ctx.fill();
+  ctx.fillStyle='#1d2f6b'; ctx.beginPath(); ctx.ellipse(0,0,4.4,7.4,0,0,6.3); ctx.fill();
+  ctx.fillStyle='#d8e84a'; ctx.fillRect(-2,-6.6,4,1.6); ctx.fillRect(-2,5,4,1.6);
+  ctx.fillStyle='#e8c9a6'; ctx.beginPath(); ctx.arc(1,0,3.2,0,6.3); ctx.fill();
+  ctx.fillStyle='#141c38'; ctx.beginPath(); ctx.arc(0,0,3.4,0,6.3); ctx.fill(); ctx.fillRect(1.5,-2.2,3.6,4.4);
+  ctx.fillStyle='#e8b93a'; ctx.beginPath(); ctx.arc(0.2,0,1.1,0,6.3); ctx.fill();
+  ctx.restore();
+}
+function cone(x,y,a,len,spread,rgba){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+  const g=ctx.createRadialGradient(22,0,3,22,0,len); g.addColorStop(0,rgba); g.addColorStop(1,'rgba(255,240,200,0)');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(22,-6); ctx.lineTo(22+len,-spread); ctx.lineTo(22+len,spread); ctx.lineTo(22,6); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function policeGlow(time){
+  const L=lights; if(!L.blue&&!L.amber) return;
+  const ph=Math.floor(time/110)%8, bl=L.blue&&(ph===0||ph===2), br=L.blue&&(ph===4||ph===6);
+  const ap=Math.floor(time/300)%2, al=L.amber&&ap===0, ar=L.amber&&ap===1;
+  const co=Math.cos(car.a), si=Math.sin(car.a), P=(lx,ly)=>[car.x+co*lx-si*ly,car.y+si*lx+co*ly];
+  const glow=(lx,ly,rgb,r,al2=.55)=>{const [x,y]=P(lx,ly),g=ctx.createRadialGradient(x,y,2,x,y,r);g.addColorStop(0,`rgba(${rgb},${al2})`);g.addColorStop(1,`rgba(${rgb},0)`);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)};
+  if(bl){ glow(3,-7,'60,120,255',120); glow(23,2.4,'60,120,255',50,.5) }
+  if(br){ glow(3,7,'60,120,255',120); glow(23,-2.4,'60,120,255',50,.5) }
+  if(al) glow(3,-2.4,'255,160,30',95); if(ar) glow(3,2.4,'255,160,30',95);
+}
+function draw(time){
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.fillStyle='#0b1220'; ctx.fillRect(0,0,cssW,cssH);
+  const sc=scale*zoom, vw=cssW/sc, vh=cssH/sc;
+  let cx=player.x-vw/2, cy=player.y-vh*0.55;
+  cx=vw>=WW?(WW-vw)/2:Math.max(0,Math.min(WW-vw,cx)); cy=vh>=HH?(HH-vh)/2:Math.max(0,Math.min(HH-vh,cy));
+  ctx.setTransform(dpr*sc,0,0,dpr*sc,-cx*dpr*sc,-cy*dpr*sc);
+  const sx=Math.max(0,cx), sy=Math.max(0,cy), sw2=Math.min(WW,cx+vw)-sx, sh2=Math.min(HH,cy+vh)-sy;
+  ctx.drawImage(mapC,sx*MS,sy*MS,sw2*MS,sh2*MS,sx,sy,sw2,sh2);
+  const inView=(x,y,m=60)=>x>cx-m&&x<cx+vw+m&&y>cy-m&&y<cy+vh+m;
+  drawSignals(inView,false);
+  if(target&&mode==='play'){
+    const pulse=(time/1400)%1;
+    ctx.strokeStyle=`rgba(255,178,30,${0.7*(1-pulse)})`; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(target.x,target.y,10+pulse*34,0,6.3); ctx.stroke();
+  }
+  drawScene(time);
+  for(const p of peds) if(inView(p.x,p.y)) drawPed(p);
+  for(const c of traffic) if(inView(c.x,c.y)) drawCivil(ctx,c);
+  drawTouran(ctx,car.x,car.y,car.a,lights,time);
+  if(!inCar) drawAgent(time);
+  ctx.globalCompositeOperation='lighter';
+  for(const c of traffic) if(inView(c.x,c.y,160)) cone(c.x,c.y,c.ang,110,34,'rgba(255,240,200,.16)');
+  if(inCar) cone(car.x,car.y,car.a,150,42,'rgba(255,246,210,.24)');
+  policeGlow(time);
+  sceneGlow(time);
+  drawSignals(inView,true);
+  ctx.globalCompositeOperation='source-over';
+  // pijl naar de melding als die buiten beeld is
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(target&&mode==='play'){
+    const tx=(target.x-cx)*sc, ty=(target.y-cy)*sc, pad=22, top=130, bot=cssH-150;
+    if(tx<pad||tx>cssW-pad||ty<top||ty>bot){
+      const ax=Math.max(pad,Math.min(cssW-pad,tx)), ay=Math.max(top,Math.min(bot,ty));
+      ctx.save(); ctx.translate(ax,ay); ctx.rotate(Math.atan2(target.y-player.y,target.x-player.x));
+      ctx.fillStyle='#ffb21e'; ctx.strokeStyle='#1a1200'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-8,-10); ctx.lineTo(-4,0); ctx.lineTo(-8,10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+  }
+}
+
+/* ---------- Start ---------- */
+buildMap();
+for(let i=0;i<18;i++) spawnCar();
+for(let i=0;i<28;i++) spawnPed();
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>buildMap()).catch(()=>{});
+let last=0;
+function frame(t){ const dt=Math.min(.05,(t-last)/1000||0); last=t; update(dt); draw(t); requestAnimationFrame(frame) }
+startScreen(); requestAnimationFrame(frame);
+document.addEventListener('gesturestart',e=>e.preventDefault());
+</script>
+
+</body>
+</html>
